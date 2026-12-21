@@ -6,16 +6,22 @@
 <title>Scrap Books</title>
 <meta name="description" content="Scrap Books — Shradha Enterprises">
 <meta name="theme-color" content="#7a4a12">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-48.png" sizes="48x48">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   html,body{margin:0;height:100%;background:#3a1f07;overflow:hidden}
-  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f5f1ea}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+  #app{background:#12100d}
+  #snap{z-index:1;pointer-events:none;background:#12100d;transition:opacity .25s ease}
+  #snapbar{position:fixed;z-index:3;top:0;left:0;right:0;height:3px;overflow:hidden;display:none}
+  #snapbar::before{content:"";display:block;width:40%;height:100%;background:#e0a458;animation:run 1.1s ease-in-out infinite}
+  .gone{opacity:0;pointer-events:none}
   #splash{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
     padding:24px;text-align:center;color:#fff3d6;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     background:radial-gradient(120% 90% at 50% 38%,#8f5719,#3a1f07);transition:opacity .35s ease}
-  #splash.gone{opacity:0;pointer-events:none}
   #splash img{width:112px;height:112px;border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
   h1{margin:6px 0 0;font:700 24px/1.2 Georgia,"Times New Roman",serif;letter-spacing:.3px}
   .firm{margin:0;color:#f2c879;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
@@ -28,17 +34,20 @@
   a.btn,button.btn{appearance:none;border:1px solid #f2c879;border-radius:12px;padding:10px 14px;min-height:44px;
     font:600 14px system-ui,sans-serif;color:#3a1f07;background:#ffd36b;text-decoration:none;cursor:pointer}
   .btn.ghost{background:transparent;color:#fff3d6;border-color:rgba(255,243,214,.45)}
-  @media (prefers-reduced-motion:reduce){.bar::before{animation:none;width:100%}#splash{transition:none}}
+  @media (prefers-reduced-motion:reduce){.bar::before,#snapbar::before{animation:none;width:100%}#splash,#snap{transition:none}}
 </style>
 </head>
 <body>
+<iframe id="app" title="Scrap Books" allow="clipboard-write; fullscreen" src="https://script.google.com/macros/s/AKfycby5F16g0hFFXFikFMOv_jDT2iy0asrs5ZcdUKFoQ1GyRBDv44HEvL6ktsSJeeyKZ6qz/exec?embed=1"></iframe>
+<iframe id="snap" class="gone" title="Scrap Books (last seen)" sandbox="" aria-hidden="true" tabindex="-1"></iframe>
+<div id="snapbar" role="status" aria-label="Updating"></div>
 <div id="splash" role="status" aria-live="polite">
   <img src="icon-512.png" alt="">
   <h1>Scrap Books</h1>
   <p class="firm">Shradha Enterprises</p>
   <div class="bar" id="bar"></div>
   <div id="help">
-    <p id="why">Taking longer than usual. If Google needs you to sign in, open it once in Chrome, sign in, then come back here.</p>
+    <p id="why"></p>
     <div class="btns">
       <a class="btn" id="open" target="_blank" rel="noopener">Open in Chrome</a>
       <button class="btn ghost" id="again" type="button">Try again</button>
@@ -46,24 +55,48 @@
     </div>
   </div>
 </div>
-<iframe id="app" title="Scrap Books" allow="clipboard-write; fullscreen"></iframe>
 <script>
-  // Scrap Books, installable (21 December 2026). Chrome cannot install an Apps Script page, so this page is installed
-  // and shows the app full screen. The app says "ready" when its first screen is up, "reload" instead of reloading the
-  // whole page (which would leave the installed app). Built by scripts/build-pwa.mjs (the app's link comes from there).
-  var APP = 'https://script.google.com/macros/s/AKfycby5F16g0hFFXFikFMOv_jDT2iy0asrs5ZcdUKFoQ1GyRBDv44HEvL6ktsSJeeyKZ6qz/exec';
-  var frame = document.getElementById('app');
-  var splash = document.getElementById('splash');
-  var help = document.getElementById('help');
-  var timer = 0;
+  // Scrap Books, installable (21 December 2026). Chrome cannot install an Apps Script page, so this page is installed and
+  // shows the app full screen. Faster opens: the app sends a copy of its Home screen (markup + styles, no script) and
+  // the next open shows it at once, under an "Updating" bar, until the live app says ready. Built by
+  // C:\raddi-books\scripts\build-pwa.mjs from pwa/ (the app's link comes from there).
+  var APP = 'https://script.google.com/macros/s/AKfycby5F16g0hFFXFikFMOv_jDT2iy0asrs5ZcdUKFoQ1GyRBDv44HEvL6ktsSJeeyKZ6qz/exec', KEY = 'scrap';
+  var frame = document.getElementById('app'), snap = document.getElementById('snap'), bar = document.getElementById('snapbar');
+  var splash = document.getElementById('splash'), help = document.getElementById('help');
+  var t0 = performance.now(), timer = 0, live = false;
   document.getElementById('open').href = APP;
-  function load() {
-    splash.classList.remove('gone');
+  function get(k) { try { return localStorage.getItem(KEY + '.' + k); } catch (e) { return null; } }
+  function put(k, v) { try { localStorage.setItem(KEY + '.' + k, v); } catch (e) {} }
+  function showSnap() {
+    var s = get('snap');
+    if (!s) return false;
+    try {
+      var o = JSON.parse(s);
+      snap.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>' +
+        o.css + '</style><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head><body data-view="home"><div id="app">' +
+        o.html + '</div></body></html>';
+      snap.classList.remove('gone');
+      bar.style.display = 'block';
+      splash.classList.add('gone');
+      return true;
+    } catch (e) { return false; }
+  }
+  function settle() {
+    live = true;
+    clearTimeout(timer);
+    splash.classList.add('gone');
+    snap.classList.add('gone');
+    bar.style.display = 'none';
+  }
+  function start(fresh) {
+    live = false;
     help.style.display = 'none';
     document.getElementById('bar').style.display = '';
+    if (!showSnap()) splash.classList.remove('gone');
     clearTimeout(timer);
     timer = setTimeout(slow, navigator.onLine === false ? 0 : 15000);
-    frame.src = APP + '?embed=1&shell=' + Date.now();
+    t0 = performance.now();
+    if (fresh) frame.src = APP + '?embed=1&r=' + Date.now();
   }
   function slow() {
     document.getElementById('why').textContent = navigator.onLine === false
@@ -71,18 +104,32 @@
       : 'Taking longer than usual. If Google needs you to sign in, open it once in Chrome, sign in, then come back here.';
     help.style.display = 'block';
     document.getElementById('bar').style.display = 'none';
+    snap.classList.add('gone');
+    bar.style.display = 'none';
+    splash.classList.remove('gone');
   }
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
     var m = e.data;
     if (!m || typeof m !== 'object') return;
-    if (m.seShell === 'ready') { clearTimeout(timer); splash.classList.add('gone'); }
-    else if (m.seShell === 'reload') load();
+    if (m.seShell === 'ready') {
+      var ms = Math.round(performance.now() - t0);
+      // open times, newest first (no data): ms to ready + the server's steps
+      var log = [];
+      try { log = JSON.parse(get('times') || '[]'); } catch (x) {}
+      log.unshift({ at: new Date().toISOString(), ms: ms, server: m.t || null });
+      put('times', JSON.stringify(log.slice(0, 20)));
+      console.log('[shell] ready in ' + ms + ' ms', m.t || '');
+      settle();
+    } else if (m.seShell === 'reload') start(true);
+    else if (m.seShell === 'snap' && typeof m.html === 'string' && typeof m.css === 'string') {
+      put('snap', JSON.stringify({ html: m.html, css: m.css, at: Date.now() }));
+    }
   });
-  document.getElementById('again').onclick = load;
-  document.getElementById('hide').onclick = function () { clearTimeout(timer); splash.classList.add('gone'); };
-  window.addEventListener('online', function () { if (help.style.display === 'block') load(); });
-  load();
+  document.getElementById('again').onclick = function () { start(true); };
+  document.getElementById('hide').onclick = settle;
+  window.addEventListener('online', function () { if (help.style.display === 'block') start(true); });
+  start(false);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
 </script>
 </body>

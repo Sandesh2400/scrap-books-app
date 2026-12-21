@@ -1,6 +1,6 @@
-// Scrap Books shell: keeps this small page and its icons on the phone so the installed app opens at once (the app
+// Installable shell (Scrap Books / SE Books): keeps this small page and its icons on the phone so the installed app opens at once (the app
 // itself always comes from Google, never from here). A new version: bump CACHE.
-const CACHE = 'scrap-shell-20261221100230';
+const CACHE = 'scrap-shell-20261221102144';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-48.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
